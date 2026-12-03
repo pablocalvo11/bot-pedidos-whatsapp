@@ -1,0 +1,7 @@
+# Datos y configuración privada: no se suben
+config.json
+pedidos.db
+pedidos.db-*
+bot.log
+__pycache__/
+*.pyc
