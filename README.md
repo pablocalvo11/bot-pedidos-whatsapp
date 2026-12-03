@@ -71,3 +71,8 @@ Connecting the real WhatsApp number (Meta app, token, webhook, ngrok) and instal
 ## Tech
 
 Python 3 (standard library only) · SQLite · WhatsApp Cloud API · HTML/CSS/vanilla JS · PWA (manifest, service worker, Badging API) · PowerShell (Windows toast notifications, installers) · ngrok
+
+## License
+
+© 2026 Pablo ([@pablocalvo11](https://github.com/pablocalvo11)). **All rights reserved.**
+This code is published for portfolio viewing only: it may not be used, copied, modified or distributed without written permission. See [LICENSE](LICENSE).
