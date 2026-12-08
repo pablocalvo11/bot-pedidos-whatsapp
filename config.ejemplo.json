@@ -17,6 +17,7 @@
 
   "mensajes": {
     "hablar_con_nosotros": "📩 Escríbenos tu consulta por aquí y te contestamos en cuanto podamos. Si lo prefieres, llámanos al {telefono_tienda}.\n\nTen en cuenta que los días de mayor demanda de trabajo podemos ir muy saturados en la tienda y quizás tardemos en contestar. Gracias por tu comprensión 🙏",
+    "llamada_pedida": "📞 De acuerdo, te llamaremos en cuanto podamos al número desde el que nos escribes. Ten en cuenta que los días de mayor demanda de trabajo podemos tardar un poco. ¡Gracias!",
     "consulta_recibida": "👋 {saludo} Soy el asistente de {negocio}.\n\n📩 Si es una consulta, ya la hemos recibido y te contestamos por aquí en cuanto podamos.\n\nPara hacer un pedido o ver el horario, pulsa un botón:",
     "pedido_recibido": "✅ Hemos recibido tu pedido Nº {numero} para el {fecha}.\n\nTen en cuenta que los días de mayor demanda de trabajo podemos ir muy saturados en la tienda y quizás no podamos prepararte tu pedido a tiempo. Gracias por tu comprensión 🙏\n\n📦 El día de recogida, escríbenos *¿ESTÁ LISTO?* (o pulsa el botón de abajo) y te diremos si tu pedido está preparado y el importe, para que vengas con el dinero preparado.\n\nSi se te olvida algo, escribe por ejemplo: *añade 2kg de salchichas*",
     "pedido_listo": "✅ ¡Hola {nombre}! Tu pedido Nº {numero} ya está listo para recoger el {fecha}. Importe: {importe} €. ¡Te esperamos en la tienda!",

@@ -85,7 +85,8 @@ while ($true) {
                 if ([int]$m.id -gt $vistoMsg) { $porCliente[$m.telefono] = $m }
             }
             foreach ($m in $porCliente.Values) {
-                Avisar "Nueva consulta de $($m.nombre)" "$($m.texto)"
+                if ($m.llamar) { Avisar "📞 $($m.nombre) quiere que le llaméis" "Teléfono: $($m.tel)`n$($m.texto)" }
+                else { Avisar "Nueva consulta de $($m.nombre)" "$($m.texto)" }
             }
             if ([int]$r.ultimo_msg -gt $vistoMsg) { $vistoMsg = [int]$r.ultimo_msg }
         }

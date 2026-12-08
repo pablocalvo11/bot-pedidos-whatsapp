@@ -91,6 +91,7 @@ TEXTOS_POR_DEFECTO = {
     "borrar_datos_recibido": "Hemos recibido tu petición. Borraremos tus datos en los próximos días.",
     "datos_borrados": "✅ Hemos borrado tus datos de nuestro sistema. Si vuelves a escribirnos, empezaremos de cero.",
     "fuera_de_horario": "🌙 Ahora mismo la tienda está cerrada. Te contestaremos {cuando}.",
+    "llamada_pedida": "📞 De acuerdo, te llamaremos en cuanto podamos al número desde el que nos escribes. Ten en cuenta que los días de mayor demanda de trabajo podemos tardar un poco. ¡Gracias!",
     "consulta_recibida": "👋 {saludo} Soy el asistente de {negocio}.\n\n📩 Si es una consulta, ya la hemos recibido y te contestamos por aquí en cuanto podamos.\n\nPara hacer un pedido o ver el horario, pulsa un botón:",
 }
 
@@ -167,7 +168,8 @@ def init_db():
     for tabla, col in (("pedidos", "avisado TEXT DEFAULT ''"), ("pedidos", "mensaje TEXT DEFAULT ''"),
                        ("pedidos", "importe TEXT DEFAULT ''"),
                        ("conversaciones", "ultimo_cliente TEXT DEFAULT ''"),
-                       ("conversaciones", "privacidad TEXT DEFAULT ''")):
+                       ("conversaciones", "privacidad TEXT DEFAULT ''"),
+                       ("conversaciones", "llamar TEXT DEFAULT ''")):
         try:
             con.execute(f"ALTER TABLE {tabla} ADD COLUMN {col}")
         except sqlite3.OperationalError:
@@ -353,6 +355,34 @@ def acuse_consulta(tel, salida, saludo="¡Hola!"):
         if cerrado:
             salida.append(cerrado)
         salida.append(msg(texto_cfg("consulta_recibida", saludo=saludo), MENU))
+
+
+LLAMAR_RE = re.compile(
+    r"\b(llamame|llamadme|llameme|llamenme|llamarme|me llamas|me llamais|me llamais|me llaman|"
+    r"me (puedes|podeis|puede|pueden|podrias|podriais|podrian) llamar|"
+    r"que me llamen|que me llameis|que me llames|prefiero (una )?llamada|"
+    r"(me|nos) (dais|das|dan|da) (un toque|una llamada))\b")
+
+
+def marcar_llamada(tel, valor=None):
+    """Apunta (o quita, con valor='') que el cliente quiere que le llamen."""
+    valor = ahora() if valor is None else valor
+    ex("""INSERT INTO conversaciones(telefono, llamar, actualizado) VALUES(?,?,?)
+          ON CONFLICT(telefono) DO UPDATE SET llamar=excluded.llamar""", (tel, valor, ahora()))
+
+
+def quiere_llamada(tel):
+    r = q("SELECT llamar FROM conversaciones WHERE telefono=?", (tel,), uno=True)
+    return bool(r and r["llamar"])
+
+
+def tel_legible(tel):
+    """34611000005 -> 611 000 005"""
+    t = re.sub(r"\D", "", tel or "")
+    pref = CFG.get("prefijo_pais", "34")
+    if t.startswith(pref) and len(t) == len(pref) + 9:
+        t = t[len(pref):]
+    return " ".join([t[i:i + 3] for i in range(0, len(t), 3)]) if len(t) == 9 else t
 
 
 def consulta_reciente(tel, minutos=30):
@@ -544,6 +574,8 @@ def _responder(tel, texto, perfil, tipo):
             c["pausa_hasta"] = ""                # pulsó un botón: el bot vuelve a atenderle
         else:
             marcar_consulta()
+            if LLAMAR_RE.search(norm(texto or "")):
+                marcar_llamada(tel)
             return []
     if c["estado"] == "humano":
         c["estado"] = "libre"
@@ -589,6 +621,16 @@ def _responder(tel, texto, perfil, tipo):
     if re.search(r"\b(borra[rd]?|elimina[rd]?|suprimi[rd]?|quita[rd]?)\b.{0,15}\b(mis|todos mis|los)\s+datos\b", n):
         marcar_consulta()
         salida.append(msg(texto_cfg("borrar_datos_recibido")))
+        return fin()
+
+    # --- "¿Me podéis llamar?": se marca con 📞 en Mensajes
+    if LLAMAR_RE.search(n):
+        marcar_consulta()
+        marcar_llamada(tel)
+        salida.append(msg(texto_cfg("llamada_pedida")))
+        cerrado = aviso_fuera_de_horario()
+        if cerrado:
+            salida.append(cerrado)
         return fin()
 
     # --- "¿Está listo?" / "¿Cuánto es?": contestamos con el estado y el importe (gratis: ha escrito él)
@@ -1362,6 +1404,8 @@ tr.nuevo td{background:#fff3c4 !important}
 .msg{max-width:72%;margin:4px 0;padding:7px 10px;border-radius:8px;white-space:pre-wrap;font-size:15px;box-shadow:0 1px 1px #0001}
 .msg.cli{background:#fff;align-self:flex-start}.msg.bot{background:#e1f3fb;align-self:flex-end}
 .msg.yo{background:#d9fdd3;align-self:flex-end}.msg.consulta{border-left:4px solid #e53935}
+.llamada{display:flex;align-items:center;gap:10px;background:#fff3c4;border:2px solid #e0b400;border-radius:8px;padding:10px 14px;margin-bottom:10px;font-size:17px}
+.numtel{font-size:22px;font-weight:800;color:#8b1e1e;text-decoration:none;letter-spacing:1px}
 .msg .meta{font-size:11px;color:#777;text-align:right;margin-top:3px}
 main{padding:16px;max-width:1200px;margin:auto}
 .btn{display:inline-block;background:#8b1e1e;color:#fff;border:0;border-radius:6px;padding:9px 14px;font-size:15px;cursor:pointer;text-decoration:none}
@@ -1644,9 +1688,11 @@ def hora_corta(iso):
 
 def html_mensajes(params):
     sel = re.sub(r"\D", "", params.get("tel", ""))
-    convs = q("""SELECT telefono, MAX(id) ultimo,
-                        SUM(CASE WHEN consulta=1 AND resuelto=0 THEN 1 ELSE 0 END) pend
-                 FROM mensajes GROUP BY telefono ORDER BY (pend>0) DESC, ultimo DESC LIMIT 150""")
+    convs = q("""SELECT m.telefono, MAX(m.id) ultimo,
+                        SUM(CASE WHEN m.consulta=1 AND m.resuelto=0 THEN 1 ELSE 0 END) pend,
+                        COALESCE(MAX(c.llamar), '') llamar
+                 FROM mensajes m LEFT JOIN conversaciones c ON c.telefono = m.telefono
+                 GROUP BY m.telefono ORDER BY (llamar != '') DESC, (pend>0) DESC, ultimo DESC LIMIT 150""")
     if not sel and convs:
         sel = convs[0]["telefono"]
     lista = ""
@@ -1655,6 +1701,8 @@ def html_mensajes(params):
         nombre = nombre_cliente(cv["telefono"]) or cv["telefono"]
         quien = {"bot": "🤖 ", "tienda": "Tú: "}.get(ult["quien"], "")
         marca = f'<span class="cuenta">{cv["pend"]}</span>' if cv["pend"] else ""
+        if cv["llamar"]:
+            marca = '<span class="cuenta" title="Quiere que le llaméis">📞</span>' + marca
         activo = " activo" if cv["telefono"] == sel else ""
         lista += f"""<a class="conv{activo}{' pend' if cv['pend'] else ''}" href="/mensajes?tel={esc(cv['telefono'])}">
 <div class="fila" style="justify-content:space-between"><b>{esc(nombre)}</b><small>{esc(hora_corta(ult['creado']))}</small></div>
@@ -1699,8 +1747,13 @@ def html_mensajes(params):
         botones += (f'<form method="post" action="/borrar-datos" style="display:inline" onsubmit="return confirm('
                     f"'¿Borrar TODOS los datos de este cliente? Se borra la conversación y su nombre y teléfono de los pedidos. No se puede deshacer.')\">"
                     f'<input type="hidden" name="tel" value="{esc(sel)}"><button class="btn peq gris" title="Protección de datos">🗑 Borrar datos</button></form>')
-        chat = f"""<div class="fila" style="justify-content:space-between;align-items:center">
-<div><b style="font-size:18px">{esc(nombre or sel)}</b> <small>{esc(sel)}</small></div><div class="fila">{botones}</div></div>
+        llamada = ""
+        if quiere_llamada(sel):
+            llamada = (f'<div class="llamada">📞 <b>Quiere que le llaméis</b> '
+                       f'<a href="tel:+{esc(sel)}" class="numtel">{esc(tel_legible(sel))}</a>'
+                       f'<span style="flex:1"></span>{boton_post("/llamado", {"tel": sel}, "✔ Ya le hemos llamado", "verde")}</div>')
+        chat = f"""{llamada}<div class="fila" style="justify-content:space-between;align-items:center">
+<div><b style="font-size:18px">{esc(nombre or sel)}</b> <small>{esc(tel_legible(sel))}</small></div><div class="fila">{botones}</div></div>
 <div style="margin:6px 0"><small>{estado_bot}</small></div>
 <div id="chat" class="chat">{burbujas}</div>{caja}"""
     aviso = ""
@@ -1943,8 +1996,9 @@ class Servidor(BaseHTTPRequestHandler):
             ultimo_msg = q("SELECT COALESCE(MAX(id),0) m FROM mensajes WHERE consulta=1", uno=True)["m"]
             consultas = []
             if desde_msg is not None:
-                consultas = [{"id": m["id"], "telefono": m["telefono"], "nombre": nombre_cliente(m["telefono"]) or m["telefono"],
-                              "texto": m["texto"][:150]}
+                consultas = [{"id": m["id"], "telefono": m["telefono"], "nombre": nombre_cliente(m["telefono"]) or tel_legible(m["telefono"]),
+                              "texto": m["texto"][:150], "llamar": quiere_llamada(m["telefono"]),
+                              "tel": tel_legible(m["telefono"])}
                              for m in q("SELECT * FROM mensajes WHERE consulta=1 AND id>? ORDER BY id LIMIT 30", (desde_msg,))]
             nivel, problemas = estado_sistema()
             return self.enviar(200, json.dumps({"estado": nivel, "problemas": problemas,
@@ -2014,6 +2068,12 @@ class Servidor(BaseHTTPRequestHandler):
             if tel:
                 borrar_datos_cliente(tel)
             return self.redirigir(con_aviso("/mensajes", "✅ Datos del cliente borrados."))
+        if url.path == "/llamado":
+            tel = re.sub(r"\D", "", f.get("tel", ""))
+            marcar_llamada(tel, "")
+            ex("UPDATE mensajes SET resuelto=1 WHERE telefono=? AND consulta=1", (tel,))
+            registrar(tel, "tienda", "📞 Llamada hecha desde la tienda")
+            return self.redirigir("/mensajes?tel=" + tel)
         if url.path in ("/responder", "/resolver", "/reactivar"):
             tel = re.sub(r"\D", "", f.get("tel", ""))
             destino = "/mensajes?tel=" + tel
@@ -2022,6 +2082,7 @@ class Servidor(BaseHTTPRequestHandler):
                 return self.redirigir(destino if ok else con_aviso(destino, "⚠️ No se ha enviado: " + motivo))
             if url.path == "/resolver":
                 ex("UPDATE mensajes SET resuelto=1 WHERE telefono=? AND consulta=1", (tel,))
+                marcar_llamada(tel, "")
             else:
                 c = cargar_conv(tel)
                 c.update(pausa_hasta="", estado="libre")
