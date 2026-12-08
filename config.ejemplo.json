@@ -39,6 +39,8 @@
   "borrar_conversaciones_tras_dias": 365,
   "borrar_datos_pedidos_tras_dias": 0,
 
+  "firmar_respuestas": true,
+
   "horas_pausa_hablar_con_persona": 4,
   "horas_pausa_si_contestas_tu": 2,
 

@@ -61,7 +61,7 @@ Para comprobar los avisos cuando quieras: doble clic en **`probar_avisos.bat`**.
 ### Mensajes (lo que no son pedidos)
 En la barra de arriba, **Mensajes** muestra todas las conversaciones con los clientes, como un WhatsApp dentro del panel.
 - Cuando un cliente escribe algo que no es un pedido (una pregunta, un audio, una foto, o pulsa "Hablar con nosotros"), el bot le dice que la consulta está recibida, y a ti te sale un **aviso de Windows**. En la barra aparece **Mensajes** con un número rojo.
-- Abre la conversación, escribe tu respuesta y pulsa **Enviar**: al cliente le llega en su WhatsApp. Mientras hablas tú, el bot se calla con ese cliente durante 2 h (o pulsa **Reactivar el bot**).
+- Abre la conversación, escribe tu respuesta y pulsa **Enviar**: al cliente le llega en su WhatsApp. Pon **tu nombre** en la casilla de al lado: el cliente verá *"**Lucía:** …"* y sabrá quién le atiende. Cada ordenador recuerda el nombre (si no quieres firmar, pon `"firmar_respuestas": false` en `config.json`). Mientras hablas tú, el bot se calla con ese cliente durante 2 h (o pulsa **Reactivar el bot**).
 - Si no hace falta contestar, pulsa **✔ Marcar como atendida**.
 - **+ Apuntar como pedido** abre un pedido nuevo con el nombre y el teléfono ya puestos (útil si te lo piden por audio).
 - **Límite de WhatsApp:** solo puedes escribir gratis a un cliente si te ha escrito en las **últimas 24 horas**. Si ha pasado más tiempo, el panel te lo indica: llámale, o espera a que vuelva a escribir.

@@ -1249,11 +1249,15 @@ def consultas_pendientes():
     return q("SELECT COUNT(DISTINCT telefono) n FROM mensajes WHERE consulta=1 AND resuelto=0", uno=True)["n"]
 
 
-def responder_desde_tienda(tel, texto):
-    """La tienda contesta a un cliente desde el panel. Devuelve (True, "") o (False, "motivo")."""
+def responder_desde_tienda(tel, texto, firma=""):
+    """La tienda contesta a un cliente desde el panel. Devuelve (True, "") o (False, "motivo").
+    Con firma, el mensaje sale como «*Lucía:* texto», para que el cliente sepa quién le atiende."""
     texto = (texto or "").strip()
     if not texto:
         return False, "el mensaje está vacío"
+    firma = re.sub(r"[*_~\n]", "", (firma or "")).strip()[:30]
+    if firma and CFG.get("firmar_respuestas", True):
+        texto = f"*{firma}:*\n{texto}"
     if not dentro_24h(tel):
         return False, ("han pasado más de 24 horas desde el último mensaje de este cliente y WhatsApp no deja "
                        "escribirle gratis. Llámale, o contesta cuando vuelva a escribir")
@@ -1654,7 +1658,7 @@ def html_mensajes(params):
         activo = " activo" if cv["telefono"] == sel else ""
         lista += f"""<a class="conv{activo}{' pend' if cv['pend'] else ''}" href="/mensajes?tel={esc(cv['telefono'])}">
 <div class="fila" style="justify-content:space-between"><b>{esc(nombre)}</b><small>{esc(hora_corta(ult['creado']))}</small></div>
-<div class="fila" style="justify-content:space-between;flex-wrap:nowrap"><small class="corta">{esc(quien + ult['texto'][:70])}</small>{marca}</div></a>"""
+<div class="fila" style="justify-content:space-between;flex-wrap:nowrap"><small class="corta">{esc(quien + ult['texto'].replace('*', '')[:70])}</small>{marca}</div></a>"""
     if not lista:
         lista = '<div class="vacio">Todavía no hay mensajes.</div>'
 
@@ -1667,7 +1671,8 @@ def html_mensajes(params):
             clase = {"cliente": "cli", "bot": "bot", "tienda": "yo"}.get(m["quien"], "cli")
             etiqueta = {"bot": "🤖 Bot", "tienda": "Tú"}.get(m["quien"], "")
             aviso = ' consulta' if m["consulta"] and not m["resuelto"] else ""
-            burbujas += (f'<div class="msg {clase}{aviso}">{esc(m["texto"])}'
+            texto_html = re.sub(r"\*([^*\n]+)\*", r"<b>\1</b>", esc(m["texto"]))     # *negrita* como en WhatsApp
+            burbujas += (f'<div class="msg {clase}{aviso}">{texto_html}'
                          f'<div class="meta">{esc(etiqueta)} {esc(hora_corta(m["creado"]))}</div></div>')
         conv = cargar_conv(sel)
         pendiente = any(m["consulta"] and not m["resuelto"] for m in msgs)
@@ -1679,6 +1684,7 @@ def html_mensajes(params):
         if dentro_24h(sel):
             caja = f"""<form method="post" action="/responder" class="fila" style="margin-top:8px">
 <input type="hidden" name="tel" value="{esc(sel)}">
+{'<input name="firma" id="firma" placeholder="Tu nombre" required maxlength="30" style="width:130px" title="Así le aparecerá al cliente: «Lucía: …». Se recuerda en este ordenador.">' if CFG.get("firmar_respuestas", True) else ''}
 <textarea name="texto" id="resp" style="min-height:70px;flex:1" placeholder="Escribe tu respuesta... (Ctrl+Enter para enviar)" required></textarea>
 <button class="btn">Enviar</button></form>
 <small>Al contestar tú, el bot se calla con este cliente durante {CFG.get('horas_pausa_si_contestas_tu', 2)} h.</small>"""
@@ -1706,6 +1712,10 @@ def html_mensajes(params):
 <script>
 const c=document.getElementById('chat');if(c)c.scrollTop=c.scrollHeight;
 const r=document.getElementById('resp');
+const fi=document.getElementById('firma');
+if(fi){{try{{fi.value=localStorage.getItem('firma')||''}}catch(e){{}}
+  fi.addEventListener('input',()=>{{try{{localStorage.setItem('firma',fi.value)}}catch(e){{}}}});
+  if(!fi.value&&r)fi.placeholder='Tu nombre (obligatorio)';}}
 if(r)r.addEventListener('keydown',e=>{{if(e.key==='Enter'&&e.ctrlKey)r.form.submit()}});
 setInterval(()=>{{const a=document.activeElement;if(!(r&&r.value.trim())&&!(a&&a.tagName==='TEXTAREA'))location.reload()}},20000);
 </script>"""
@@ -2008,7 +2018,7 @@ class Servidor(BaseHTTPRequestHandler):
             tel = re.sub(r"\D", "", f.get("tel", ""))
             destino = "/mensajes?tel=" + tel
             if url.path == "/responder":
-                ok, motivo = responder_desde_tienda(tel, f.get("texto", ""))
+                ok, motivo = responder_desde_tienda(tel, f.get("texto", ""), f.get("firma", ""))
                 return self.redirigir(destino if ok else con_aviso(destino, "⚠️ No se ha enviado: " + motivo))
             if url.path == "/resolver":
                 ex("UPDATE mensajes SET resuelto=1 WHERE telefono=? AND consulta=1", (tel,))
